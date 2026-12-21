@@ -1319,10 +1319,11 @@ impl World {
             texture_usage
         };
         memo.in_use = usage;
-        if gpu.keep_whole {
-            memo.checked = Some(t0);
-            return queue_whole_restores(&mut gpu, scene, (&pending, &player), any_dropped, t0);
-        }
+        // Memory saver off ("keep whole"): vehicle textures (AI buses and the player's) are
+        // never shrunk by the budget, but scenery still is, so a large map cannot fill the
+        // card with far-away textures. (A real out-of-memory error still turns the saver on
+        // and then everything may shrink, see `react_to_out_of_memory`.)
+        let spare_vehicles = gpu.keep_whole;
         if pass == BudgetPass::AfterStreaming && usage <= limit && !memo.resume {
             // (the bytes are all a forced look is for: the restores wait for the second's)
             return 0;
@@ -1442,7 +1443,7 @@ impl World {
                 }
             }
             // Distant vehicles' textures can shrink after scenery textures.
-            if over > 0 && shrunk.len() < 96 && !cut_short {
+            if over > 0 && shrunk.len() < 96 && !cut_short && !spare_vehicles {
                 let mut own: Vec<(PathBuf, TextureId, u64)> = self
                     .vehicle_textures
                     .lock()
@@ -1478,13 +1479,15 @@ impl World {
                     .iter()
                     .filter_map(|(_, p)| gpu.textures.get(p).map(|e| (e.id, p.clone(), true)))
                     .collect();
-                emergency.extend(
-                    self.vehicle_textures
-                        .lock()
-                        .iter()
-                        .filter(|(p, _)| !player.contains(*p))
-                        .map(|(p, (id, _))| (*id, p.clone(), false)),
-                );
+                if !spare_vehicles {
+                    emergency.extend(
+                        self.vehicle_textures
+                            .lock()
+                            .iter()
+                            .filter(|(p, _)| !player.contains(*p))
+                            .map(|(p, (id, _))| (*id, p.clone(), false)),
+                    );
+                }
                 for (id, path, scenery) in emergency {
                     if over <= card_part || shrunk.len() >= max_shrinks {
                         break;

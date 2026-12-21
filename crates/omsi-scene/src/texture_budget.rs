@@ -268,6 +268,7 @@ pub(super) fn queue_vehicle_restores(
 
 /// The memory saver turned off during a drive: the reduced textures come back whole, room or
 /// not, at most 16 scenery and 8 vehicle textures a look so the uploads spread over seconds.
+#[allow(dead_code)]
 pub(super) fn queue_whole_restores(
     gpu: &mut GpuCache,
     scene: &Scene,
